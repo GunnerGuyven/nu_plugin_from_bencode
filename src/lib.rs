@@ -13,14 +13,6 @@ use nu_protocol::{Record, ShellError, Span, Value};
 
 use bt_bencode::Value as BVal;
 
-/// Marks a record key that holds the hex of the original bencode key bytes.
-///
-/// Nushell record keys are strings. A bencode key is stored as its UTF-8 text
-/// when that text does not start with this prefix. Every other key, including
-/// a UTF-8 key that already starts with `hex:`, is `hex:` plus the lowercase
-/// hex of its raw bytes so `to bencode` can restore those bytes.
-const HEX_KEY_PREFIX: &str = "hex:";
-
 mod nu;
 
 /// Converts between bencode data and Nu structured values.
@@ -83,8 +75,8 @@ fn convert_bencode_to_value(value: BVal, internal_span: Span) -> Result<Value, S
 /// Converts a byte slice into a [`Value`].
 ///
 /// A dictionary key whose text is UTF-8 and does not start with `hex:` becomes
-/// that record key. Any other key becomes `hex:` plus the lowercase hex of the
-/// raw bytes.
+/// that record key. Every other key, including a UTF-8 key that already starts
+/// with `hex:`, becomes `hex:` plus the lowercase hex of its raw bytes.
 ///
 /// # Errors
 ///
@@ -133,12 +125,14 @@ fn convert_value_to_bencode(nu_val: &Value) -> Result<BVal, ShellError> {
 /// Nu value, to bt_bencode value, to vec.
 ///
 /// A record key that starts with `hex:` is hex-decoded back to the original
-/// bencode key bytes. Any other record key is encoded as its UTF-8 bytes.
+/// bencode key bytes. Hex digits may be either case. Any other record key is
+/// encoded as its UTF-8 bytes.
 ///
 /// # Errors
 ///
 /// Returns an error if a value cannot be represented as bencode, or if a
-/// record key starts with `hex:` and the rest is not an even number of hex digits.
+/// record key starts with `hex:` and the rest is not an even number of
+/// hexadecimal digits.
 #[expect(clippy::result_large_err)]
 pub fn from_value_to_bytes(nu_val: &Value, span: Span) -> Result<Vec<u8>, ShellError> {
     let bt_val = convert_value_to_bencode(nu_val)?;
@@ -149,6 +143,12 @@ pub fn from_value_to_bytes(nu_val: &Value, span: Span) -> Result<Vec<u8>, ShellE
         help: None,
     })
 }
+
+/// Prefix for a record key that stores the hex of the original bencode key bytes.
+const HEX_KEY_PREFIX: &str = "hex:";
+
+const BAD_HEX_KEY: &str =
+    "a record key starting with \"hex:\" must continue with an even number of hexadecimal digits";
 
 fn bencode_key_to_record_key(bytes: Vec<u8>) -> String {
     match String::from_utf8(bytes) {
@@ -177,10 +177,7 @@ fn record_key_to_bencode_key(key: &str, span: Span) -> Result<bt_bencode::ByteSt
                 to_type: "bencode key".into(),
                 from_type: "record key".into(),
                 span,
-                help: Some(
-                    "a record key starting with \"hex:\" must continue with an even number of hex digits"
-                        .into(),
-                ),
+                help: Some(BAD_HEX_KEY.into()),
             })?;
             Ok(bt_bencode::ByteString::from(bytes))
         }
@@ -189,7 +186,7 @@ fn record_key_to_bencode_key(key: &str, span: Span) -> Result<bt_bencode::ByteSt
 }
 
 fn decode_hex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
+    if text.len() % 2 != 0 {
         return None;
     }
     let bytes = text.as_bytes();
@@ -224,12 +221,24 @@ mod tests {
         bt_bencode::to_vec(&dict).unwrap()
     }
 
-    fn record_of(bytes: &[u8]) -> Record {
+    fn record_of(bytes: &[u8]) -> (Record, Span) {
         let span = Span::new(0, bytes.len());
         let value = from_bytes_to_value(bytes, span).unwrap();
         match value {
-            Value::Record { val, .. } => val.into_owned(),
+            Value::Record { val, .. } => (val.into_owned(), span),
             _ => panic!("expected a record"),
+        }
+    }
+
+    fn assert_bad_hex_key(key: &str) {
+        let span = Span::new(0, 0);
+        let mut record = Record::new();
+        record.push(key, Value::string("ok", span));
+        match from_value_to_bytes(&Value::record(record, span), span).unwrap_err() {
+            ShellError::CantConvert {
+                help: Some(help), ..
+            } => assert_eq!(help, BAD_HEX_KEY, "{key}"),
+            err => panic!("{key} produced {err:?}"),
         }
     }
 
@@ -257,9 +266,8 @@ mod tests {
             bt_bencode::ByteString::from(root.as_slice()),
             BVal::from("layer"),
         )]);
-        let record = record_of(&bytes);
+        let (record, span) = record_of(&bytes);
         let expected_key = "hex:001ceddc7335e32d2fa86617f87bf47c54f1db0e1becceb1ece1496565bff466";
-        let span = Span::new(0, bytes.len());
         assert_eq!(
             record.get(expected_key),
             Some(&Value::string("layer", span))
@@ -275,10 +283,9 @@ mod tests {
             bt_bencode::ByteString::from("info"),
             BVal::from("name"),
         )]);
-        let record = record_of(&bytes);
-        let span = Span::new(0, bytes.len());
+        let (record, span) = record_of(&bytes);
         assert_eq!(record.get("info"), Some(&Value::string("name", span)));
-        assert!(record.get("hex:696e666f").is_none());
+        assert!(record.get(hex_key(b"info")).is_none());
 
         let encoded = from_value_to_bytes(&Value::record(record, span), span).unwrap();
         assert_eq!(encoded, bytes);
@@ -290,10 +297,8 @@ mod tests {
             bt_bencode::ByteString::from("hex:zz"),
             BVal::from("ok"),
         )]);
-        let record = record_of(&bytes);
-        let span = Span::new(0, bytes.len());
-        // "hex:zz" is 68 65 78 3a 7a 7a.
-        let expected_key = "hex:6865783a7a7a";
+        let (record, span) = record_of(&bytes);
+        let expected_key = "hex:6865783a7a7a"; // "hex:zz" is 68 65 78 3a 7a 7a
         assert_eq!(record.get(expected_key), Some(&Value::string("ok", span)));
         assert!(record.get("hex:zz").is_none());
 
@@ -303,10 +308,18 @@ mod tests {
 
     #[test]
     fn invalid_hex_record_key_errors() {
+        assert_bad_hex_key("hex:zz");
+        assert_bad_hex_key("hex:a");
+    }
+
+    #[test]
+    fn uppercase_hex_record_key_decodes() {
         let span = Span::new(0, 0);
         let mut record = Record::new();
-        record.push("hex:zz", Value::string("ok", span));
-        let err = from_value_to_bytes(&Value::record(record, span), span).unwrap_err();
-        assert!(matches!(err, ShellError::CantConvert { .. }));
+        record.push("hex:AB", Value::string("ok", span));
+        let bytes = from_value_to_bytes(&Value::record(record, span), span).unwrap();
+        let (record, span) = record_of(&bytes);
+        assert_eq!(record.get("hex:ab"), Some(&Value::string("ok", span)));
+        assert!(record.get("hex:AB").is_none());
     }
 }
