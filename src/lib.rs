@@ -98,7 +98,7 @@ fn convert_value_to_bencode(nu_val: &Value) -> Result<BVal, ShellError> {
     match nu_val {
         Value::Int { val, .. } => Ok(BVal::Int((*val).into())),
         Value::String { val, .. } => Ok(BVal::ByteStr(val.clone().into())),
-        Value::Binary { val, .. } => Ok(BVal::ByteStr(val.clone().into())),
+        Value::Binary { val, .. } => Ok(BVal::ByteStr(val.as_slice().into())),
         Value::List { vals, .. } => Ok(BVal::List(
             vals.iter()
                 .map(convert_value_to_bencode)
@@ -186,7 +186,7 @@ fn record_key_to_bencode_key(key: &str, span: Span) -> Result<bt_bencode::ByteSt
 }
 
 fn decode_hex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
     let bytes = text.as_bytes();

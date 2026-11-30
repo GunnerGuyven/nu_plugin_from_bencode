@@ -2,6 +2,17 @@
 
 ### [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+### Updated
+
+* Updated for Nushell `0.117.0`.
+* Set Minimum Supported Rust Version to `1.97.1`.
+
+### Added
+
+* A dictionary key that is not plain UTF-8, or whose text already starts with `hex:`, becomes a record key of `hex:` plus the lowercase hex of the raw bytes. `to bencode` restores those bytes and accepts either hex case. A `hex:` key that is not an even number of hexadecimal digits returns an error.
+
 ## [0.11.0] - 2024-05-10
 
 ### Updated
@@ -80,7 +91,8 @@
 
 * Initial implementation.
 
-[Unreleased]: https://github.com/bluk/nu_plugin_from_bencode/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/GunnerGuyven/nu_plugin_from_bencode/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/GunnerGuyven/nu_plugin_from_bencode/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/bluk/nu_plugin_from_bencode/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/bluk/nu_plugin_from_bencode/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/bluk/nu_plugin_from_bencode/compare/v0.8.1...v0.9.0

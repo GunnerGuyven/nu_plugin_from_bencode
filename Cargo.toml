@@ -1,26 +1,28 @@
 [package]
 name = "nu_plugin_from_bencode"
-version = "0.11.0"
+version = "0.12.0"
 license = "MIT OR Apache-2.0"
-authors = ["Bryant Luk <code@bryantluk.com>"]
+authors = ["Bryant Luk <code@bryantluk.com>", "guyven@pm.me"]
 edition = "2021"
 description = "A Nushell plugin to convert bencode data into Nu structured values."
 keywords = ["bittorrent", "torrent", "nu", "nushell", "bencode"]
 categories = ["encoding"]
-repository = "https://github.com/bluk/nu_plugin_from_bencode"
+repository = "https://github.com/GunnerGuyven/nu_plugin_from_bencode"
 documentation = "https://docs.rs/nu_plugin_from_bencode/"
 readme = "README.md"
 include = [
-    "src/**/*.rs",
-    "CHANGELOG.md",
-    "Cargo.toml",
-    "README.md",
-    "LICENSE-APACHE",
-    "LICENSE-MIT",
+	"src/**/*.rs",
+	"CHANGELOG.md",
+	"Cargo.toml",
+	"README.md",
+	"LICENSE-APACHE",
+	"LICENSE-MIT",
 ]
-rust-version = "1.75.0"
+rust-version = "1.97.1"
 
 [dependencies]
-nu-plugin = "0.111"
-nu-protocol = "0.111"
-bt_bencode = { version = "0.8.2", default-features = false, features = ["alloc"] }
+nu-plugin = "0.117"
+nu-protocol = "0.117"
+bt_bencode = { version = "0.8.2", default-features = false, features = [
+	"alloc",
+] }
